@@ -4,11 +4,15 @@ import { LOCALES, PRECIOS, nombreCocina } from "./cocinas.js";
 import {
   EXTRAS, ErrorBusqueda, FILTROS_VACIOS, buscarLocales, contarCocinas, filtrar, geocodificar, ordenar, sugerirLugares,
 } from "./buscador.js";
+import {
+  MAXIMO, NOMBRE_NIVEL, alRechazar, cargarGoogle, claveEsPropia, claveGoogle, claveValida, fichaGoogle, guardarClave, listaGoogle, peticionGoogle,
+} from "./google.js";
 
 const $ = (id) => document.getElementById(id);
 const L = window.L;
 const RADIOS = [250, 500, 750, 1000, 2000, 5000, 10000, 25000, 50000];
 const POR_PAGINA = 40;
+const INICIO = "Usa tu ubicación, escribe un sitio o elige una provincia. Verás los locales aquí y en el mapa.";
 
 /** Crea un elemento; el texto siempre entra como texto, nunca como HTML. */
 function h(etiqueta, props = {}, ...hijos) {
@@ -30,6 +34,7 @@ const plural = (n, uno, varios) => `${numero(n)} ${n === 1 ? uno : varios}`;
 
 // ───────── Estado ─────────
 const estado = {
+  fuente: claveGoogle() ? "google" : "mapa", // de dónde salen los locales
   modo: "cerca",
   centro: null,       // { lat, lon, nombre }
   zona: null,         // zona del atlas
@@ -147,11 +152,13 @@ let ultima = null; // { clave, locales } de lo ya descargado
 async function buscar() {
   const ambito = { cerca: estado.centro, zona: estado.zona, mapa: estado.caja }[estado.modo];
   if (!ambito) return;
+  clearTimeout(relojGoogle);
   abortar?.abort();
   const { signal } = (abortar = new AbortController());
   sincronizarFormulario();
   guardarEnUrl();
   dibujarAmbito();
+  if (estado.fuente === "google") return buscarEnGoogle(signal);
   const locales = [...estado.filtros.locales];
   ultima = { locales };
   estado.todos = []; estado.buscado = false; estado.visibles = POR_PAGINA;
@@ -181,6 +188,119 @@ async function buscar() {
       [["Reintentar", buscar]]);
   }
 }
+// ───────── Precios y horarios de Google ─────────
+let pinesGoogle = new Map();
+
+function mostrarFuente() {
+  const google = estado.fuente === "google", falta = google && !claveGoogle();
+  document.body.dataset.fuente = estado.fuente;
+  document.querySelector(`[name=fuente][value=${estado.fuente}]`).checked = true;
+  $("conectar").hidden = !falta;
+  $("google").hidden = !google || falta;
+  $("olvidar").hidden = !claveEsPropia();
+}
+
+async function buscarEnGoogle(signal) {
+  estado.todos = []; estado.buscado = false; ultima = null;
+  pinesGoogle.clear();
+  $("google").replaceChildren();
+  pintar();
+  if (!claveGoogle()) { $("titulo").textContent = "Falta conectar Google"; return mensaje(); }
+  $("titulo").textContent = `Buscando ${donde()}`;
+  mensaje("Buscando precios y horarios en Google…", [], true);
+  const fallo = (texto) => {
+    if (signal.aborted) return;
+    $("google").replaceChildren();
+    $("titulo").textContent = "No se ha podido buscar en Google";
+    mensaje(texto, [["Reintentar", buscar], ...(claveEsPropia() ? [["Cambiar la clave", () => $("olvidar").click()]] : []), ["Ver todos los locales", () => cambiarFuente("mapa")]]);
+  };
+  try { await cargarGoogle(); } catch (e) {
+    return e.message === "clave" ? claveRechazada() : fallo("No se ha podido cargar Google. Comprueba tu conexión o si un bloqueador lo impide.");
+  }
+  if (signal.aborted) return;
+  const lista = listaGoogle(peticionGoogle(estado, radio()), {
+    alCargar: (sitios) => {
+      if (signal.aborted) return;
+      const n = sitios.length, f = estado.filtros;
+      $("titulo").textContent = `${plural(n, "local", "locales")}${f.estado ? (n === 1 ? " abierto ahora" : " abiertos ahora") : ""} ${donde()}`;
+      if (n) mensaje(); else mensaje("Google no encuentra locales con estos filtros.", [["Quitar filtros", limpiar]]);
+      if (n >= MAXIMO) { $("aviso").hidden = false; $("aviso").textContent = `Google enseña como máximo ${MAXIMO} por búsqueda. Para ver otros, acerca el mapa y pulsa «Buscar en esta zona».`; }
+      grupo.clearLayers(); pinesGoogle = new Map();
+      sitios.forEach((s, i) => {
+        if (!s.location) return;
+        const m = L.marker([s.location.lat(), s.location.lng()], {
+          title: `Resultado ${i + 1} de la lista`, icon: L.divIcon({ className: "pin google", html: String(i + 1), iconSize: [28, 28] }),
+        }).on("click", () => { if (matchMedia("(max-width: 760px)").matches) verVista("lista"); verFicha(s); });
+        pinesGoogle.set(s.id, m); grupo.addLayer(m);
+      });
+    },
+    alFallar: () => fallo("Google no ha respondido bien. Puede que la clave no tenga activado «Places UI Kit» o que se haya alcanzado su límite diario."),
+    alElegir: verFicha,
+  });
+  $("google").replaceChildren(lista);
+}
+
+function verFicha(sitio) {
+  const caja = $("google"), lista = caja.querySelector("gmp-place-search");
+  caja.querySelectorAll(":scope > :not(gmp-place-search)").forEach((x) => x.remove());
+  lista.hidden = true;
+  const volver = h("button", { type: "button", class: "enlace", onclick: () => {
+    caja.querySelectorAll(":scope > :not(gmp-place-search)").forEach((x) => x.remove());
+    lista.hidden = false;
+    document.querySelectorAll(".pin.activa").forEach((x) => x.classList.remove("activa"));
+  } }, "← Volver a la lista");
+  caja.append(volver, fichaGoogle(sitio, (e) => e.target.replaceWith(h("p", {}, "No se ha podido abrir la ficha. Vuelve a la lista e inténtalo otra vez."))));
+  volver.focus({ preventScroll: true });
+  $("resultados").scrollTop = 0;
+  document.querySelectorAll(".pin.activa").forEach((x) => x.classList.remove("activa"));
+  const m = pinesGoogle.get(sitio.id);
+  if (m) grupo.zoomToShowLayer(m, () => m.getElement()?.classList.add("activa"));
+}
+
+function claveRechazada() {
+  abortar?.abort();
+  $("google").replaceChildren();
+  if (!claveEsPropia()) { // la clave de la web, no la del visitante: no hay nada que pueda arreglar
+    $("titulo").textContent = "Google no está disponible ahora";
+    return mensaje("Puedes seguir buscando con los datos de OpenStreetMap.", [["Ver todos los locales", () => cambiarFuente("mapa")]]);
+  }
+  guardarClave("");
+  mensaje();
+  $("titulo").textContent = "Google ha rechazado la clave";
+  document.body.dataset.fuente = "google";
+  $("google").hidden = true; $("conectar").hidden = false;
+  $("clave-error").hidden = false;
+  $("clave-error").textContent = "Comprueba que está bien copiada, que permite esta web y que tiene activados «Maps JavaScript API» y «Places UI Kit».";
+}
+alRechazar(claveRechazada);
+
+function cambiarFuente(fuente) {
+  estado.fuente = fuente;
+  const f = estado.filtros;
+  if (fuente === "google") {
+    // Google solo sabe filtrar por «abierto ahora»: se quita lo que no puede cumplir.
+    if (f.estado === "cerrado") f.estado = "";
+    if (estado.orden !== "nombre") estado.orden = "distancia";
+    f.extras = []; f.soloPublicados = f.sinHorario = false; f.nombre = "";
+    estado.hora = ""; $("cuando").value = "ahora"; $("hora").hidden = true;
+    f.cocinas = f.cocinas.filter((c) => COCINAS_GOOGLE.includes(c));
+  }
+  mostrarFuente();
+  if (estado.centro || estado.zona || estado.caja) buscar();
+  else { guardarEnUrl(); pintar(); if (fuente === "google" && !claveGoogle()) mensaje(); else mensaje(INICIO); }
+}
+for (const r of document.querySelectorAll("[name=fuente]")) r.onchange = () => cambiarFuente(r.value);
+$("conectar").onsubmit = (e) => {
+  e.preventDefault();
+  const clave = $("clave").value.trim();
+  $("clave-error").hidden = claveValida(clave);
+  if (!claveValida(clave)) { $("clave-error").textContent = "Eso no parece una clave de Google Maps. Cópiala entera, sin espacios."; return; }
+  guardarClave(clave); $("clave").value = "";
+  if (window.google?.maps) return location.reload(); // Google solo admite una clave por carga de página
+  cambiarFuente("google");
+};
+$("olvidar").onclick = () => { guardarClave(""); location.reload(); };
+
 const ampliar = ([o, s, e, n], g = 0.01) => [o - g, s - g, e + g, n + g];
 
 function fijarCentro(centro) {
@@ -215,7 +335,9 @@ function mensaje(texto = "", botones = [], cargando = false) {
   m.replaceChildren(...(texto ? [h("p", {}, texto), ...botones.map(([t, f]) => h("button", { type: "button", class: "secundario", onclick: f }, t))] : []));
 }
 
-const donde = () => estado.modo === "cerca" ? `a menos de ${metros(radio())} ${estado.centro.nombre ? `de ${estado.centro.nombre}` : "del punto elegido"}`
+const donde = () => estado.modo === "cerca" && estado.fuente === "google"
+  ? `cerca ${estado.centro.nombre ? `de ${estado.centro.nombre}` : "del punto elegido"} (${metros(radio())} aprox.)` // Google busca en un cuadrado
+  : estado.modo === "cerca" ? `a menos de ${metros(radio())} ${estado.centro.nombre ? `de ${estado.centro.nombre}` : "del punto elegido"}`
   : estado.modo === "zona" ? `en ${estado.zona.tipo === "provincia" ? "la provincia de " : ""}${estado.zona.nombre}` : "en la zona del mapa";
 
 function tarjeta(r) {
@@ -343,17 +465,21 @@ function chips(id, hijos) {
   if (foco != null) [...caja.querySelectorAll("input")].find((x) => x.value === foco)?.focus({ preventScroll: true });
 }
 
+// Cada búsqueda en Google cuenta para el límite de la clave: se espera a que se terminen de marcar filtros.
+let relojGoogle;
+const programarGoogle = () => { clearTimeout(relojGoogle); relojGoogle = setTimeout(buscar, 700); };
+
 function cambiar(clave, valor) {
   estado.filtros[clave] = valor;
   estado.visibles = POR_PAGINA;
   guardarEnUrl();
-  pintar();
+  if (estado.fuente === "google") { pintarFiltros(); programarGoogle(); } else pintar();
 }
 
 function pintarFiltros() {
   const f = estado.filtros;
   chips("f-precios", Object.entries(PRECIOS).map(([n, p]) =>
-    chip(n, [p.signo, h("small", {}, p.texto)], f.precios.includes(+n), () => cambiar("precios", alternar(f.precios, +n)))));
+    chip(n, [p.signo, h("small", {}, estado.fuente === "google" ? NOMBRE_NIVEL[n] : p.texto)], f.precios.includes(+n), () => cambiar("precios", alternar(f.precios, +n)))));
   chips("f-extras", Object.entries(EXTRAS).map(([k, t]) => chip(k, [t], f.extras.includes(k), () => cambiar("extras", alternar(f.extras, k)))));
   chips("f-locales", Object.entries(LOCALES).map(([k, l]) => chip(k, [l.nombre], f.locales.includes(k), (e) => {
     const nuevos = alternar(f.locales, k);
@@ -363,7 +489,11 @@ function pintarFiltros() {
     if (ultima && nuevos.some((x) => !ultima.locales.includes(x))) buscar();
   })));
 
-  if (estado.buscado) {
+  if (estado.fuente === "google") {
+    $("precio-ayuda").textContent = "Al filtrar por precio, Google solo enseña locales de los que conoce el precio.";
+    chips("f-cocinas", COCINAS_GOOGLE.map((c) => chip(c, [nombreCocina(c)], f.cocinas.includes(c), () => cambiar("cocinas", alternar(f.cocinas, c)))));
+    $("mas-cocinas").hidden = true;
+  } else if (estado.buscado) {
     const publicados = estado.todos.filter((r) => !r.precioEstimado).length;
     $("publicados-texto").textContent = `Solo precios publicados (${numero(publicados)})`;
     $("solo-publicados").disabled = !publicados && !f.soloPublicados;
@@ -398,10 +528,12 @@ $("orden").onchange = (e) => {
   if (estado.orden === "distancia" && estado.modo !== "cerca" && !estado.yo) return localizar().then(recalcular, () => { $("orden").value = estado.orden = "nombre"; pintar(); });
   estado.visibles = POR_PAGINA; guardarEnUrl(); pintar();
 };
+const COCINAS_GOOGLE = ["espanola", "tapas", "mediterranea", "italiana", "pizza", "hamburguesa", "carne", "pescado", "japonesa", "china", "asiatica", "india", "mexicana", "peruana", "kebab", "vegetariana", "vegana", "cafe"];
 function limpiar() {
   estado.filtros = FILTROS_VACIOS();
   guardarEnUrl();
-  if (ultima && estado.filtros.locales.some((x) => !ultima.locales.includes(x))) buscar(); else pintar();
+  if (estado.fuente === "google") { pintarFiltros(); buscar(); }
+  else if (ultima && estado.filtros.locales.some((x) => !ultima.locales.includes(x))) buscar(); else pintar();
 }
 $("limpiar").onclick = limpiar;
 
@@ -536,6 +668,7 @@ $("zona").addEventListener("blur", () => { $("zona").value = estado.zona?.nombre
 // ───────── Enlace compartible ─────────
 function guardarEnUrl() {
   const p = new URLSearchParams(), f = estado.filtros, base = FILTROS_VACIOS();
+  if (estado.fuente === "mapa" && claveGoogle()) p.set("fuente", "mapa");
   if (estado.modo === "cerca" && estado.centro) {
     p.set("lat", estado.centro.lat.toFixed(5)); p.set("lon", estado.centro.lon.toFixed(5)); p.set("radio", radio());
     if (estado.centro.escrito) p.set("lugar", estado.centro.nombre);
@@ -568,6 +701,9 @@ async function leerUrl() {
   if (/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(p.get("hora") ?? "") && !isNaN(new Date(p.get("hora")))) {
     estado.hora = $("hora").value = p.get("hora"); $("cuando").value = "otra"; $("hora").hidden = false;
   }
+  // Los filtros que Google no admite solo tienen sentido con los datos del mapa.
+  if (p.get("fuente") === "mapa" || f.estado === "cerrado" || f.extras.length || f.nombre || f.soloPublicados || estado.hora) estado.fuente = "mapa";
+  mostrarFuente();
   const i = RADIOS.indexOf(+p.get("radio"));
   if (i >= 0) $("radio").value = i;
   mostrarRadio();
@@ -585,6 +721,6 @@ async function leerUrl() {
 }
 
 if (matchMedia("(max-width: 1180px)").matches) $("filtros").open = false;
-mensaje("Usa tu ubicación, escribe un sitio o elige una provincia. Verás los locales aquí y en el mapa.");
+mensaje(INICIO);
 cargarAtlas().catch(() => {}); // se adelanta la descarga
 leerUrl();

@@ -146,6 +146,18 @@ legend { padding: 0; font-weight: 650; margin-bottom: 8px; }
 @keyframes giro { to { transform: rotate(1turn); } }
 footer { margin-top: 28px; font-size: .85rem; color: var(--tinta-2); }
 
+.fuentes { margin-bottom: 14px; }
+.fuentes span { line-height: 1.25; }
+.fuentes small { display: block; font-weight: 400; font-size: .82rem; opacity: .85; }
+body[data-fuente=google] .solo-mapa { display: none !important; }
+.conectar { padding: 24px 0; display: grid; gap: 10px; }
+.conectar h3 { margin: 0; font: 650 1.15rem/1.3 Bricolage, system-ui, sans-serif; }
+.conectar p { margin: 0; color: var(--tinta-2); } .conectar label { font-weight: 600; }
+.conectar .error { color: var(--cerrado); }
+#google { padding-top: 12px; }
+#google gmp-place-search, #google gmp-place-details { width: 100%; max-width: none; border: 0; }
+#google > .enlace { margin-bottom: 8px; }
+
 /* Mapa */
 .flotante { position: absolute; z-index: 900; top: 14px; left: 50%; transform: translateX(-50%); margin: 0; background: var(--fondo); color: var(--tinta); border: 1px solid var(--borde); border-radius: 10px; padding: 10px 16px; font-weight: 650; box-shadow: var(--sombra); white-space: nowrap; }
 button.flotante:hover { background: var(--verde-suave); } button.flotante:disabled { color: var(--tinta-2); cursor: not-allowed; }
@@ -153,6 +165,7 @@ button.flotante:hover { background: var(--verde-suave); } button.flotante:disabl
 .eligiendo .leaflet-marker-pane * { pointer-events: none !important; }
 .pin { border-radius: 50%; border: 2.5px solid #fff; box-shadow: 0 1px 4px rgb(0 0 0 / .45); }
 .pin.abierto { background: #0f7a50; } .pin.cerrado { background: #b3361f; border-radius: 4px; } .pin.desconocido { background: #fff; border: 5px solid #66756e; }
+.pin.google { background: #0f5c46; color: #fff; display: grid; place-items: center; font: 650 .8rem Figtree, sans-serif; }
 .pin.activa { outline: 4px solid #ffc53d; z-index: 9999 !important; }
 .grupo { display: grid; place-items: center; border-radius: 50%; background: #0f5c46; color: #fff; border: 2.5px solid #fff; font: 650 .85rem Figtree, sans-serif; box-shadow: 0 1px 4px rgb(0 0 0 / .4); }
 .origen { background: #1c6fe0; border: 3px solid #fff; border-radius: 50%; box-shadow: 0 0 0 2px #1c6fe0, 0 1px 5px rgb(0 0 0 / .5); }

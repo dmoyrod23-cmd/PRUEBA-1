@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { Atlas, PROVINCIAS, distancia, zonaHorariaDe } from "../js/zonas.js";
 import { ahoraEn, estadoEn, festivo, fraseCambio, quitarCierresRedundantes, semana, unirTurnos } from "../js/horarios.js";
 import { cocinasDe, nombreCocina, precioEstimado, precioPublicado } from "../js/cocinas.js";
+import { claveValida, peticionGoogle } from "../js/google.js";
 import { FILTROS_VACIOS, buscarLocales, consulta, contarCocinas, filtrar, normalizarElemento, ordenar, quitarDuplicados } from "../js/buscador.js";
 
 const atlas = new Atlas(JSON.parse(readFileSync(new URL("../datos/zonas.json", import.meta.url))));
@@ -206,4 +207,18 @@ test("si un servidor falla o responde a medias se usa el siguiente; si fallan to
   await assert.rejects(pedirLocales(), /conexión/);
   n = 0; // ya descargado: no vuelve a pedirlo aunque no haya red
   assert.equal((await pedirLocales()).length, 1);
+});
+
+test("petición a Google", () => {
+  const f = FILTROS_VACIOS(), centro = { lat: 40.4168, lon: -3.7038 };
+  const base = { modo: "cerca", centro, filtros: f, orden: "distancia" };
+  const p = peticionGoogle(base, 1000);
+  assert.deepEqual([p.textQuery, p.rankPreference, p.isOpenNow, p.priceLevels, p.maxResultCount], ["restaurantes o comida rápida", "DISTANCE", null, null, 20]);
+  const { south, north, west, east } = p.locationRestriction;
+  assert.ok(Math.abs(distancia({ lat: south, lon: centro.lon }, { lat: north, lon: centro.lon }) - 2000) < 10);
+  assert.ok(Math.abs(distancia({ lat: centro.lat, lon: west }, { lat: centro.lat, lon: east }) - 2000) < 10);
+  const z = peticionGoogle({ ...base, modo: "zona", zona: zona("municipios", "Getafe"), filtros: { ...f, locales: ["restaurante"], cocinas: ["italiana", "pizza", "?"], precios: [1, 2], estado: "abierto" } });
+  assert.deepEqual([z.textQuery, z.rankPreference, z.isOpenNow, z.priceLevels], ["restaurantes de cocina italiana o pizza en Getafe, Madrid", "RELEVANCE", true, ["INEXPENSIVE", "MODERATE"]]);
+  assert.ok(claveValida("AIza" + "x".repeat(35)));
+  assert.ok(!claveValida("hola"));
 });

@@ -59,20 +59,20 @@
           <div class="segmentos" id="f-estado">
             <label><input type="radio" name="estado" value="" checked><span>Todos</span></label>
             <label><input type="radio" name="estado" value="abierto"><span>Abiertos</span></label>
-            <label><input type="radio" name="estado" value="cerrado"><span>Cerrados</span></label>
+            <label class="solo-mapa"><input type="radio" name="estado" value="cerrado"><span>Cerrados</span></label>
           </div>
-          <div class="cuando">
+          <div class="cuando solo-mapa">
             <label for="cuando">¿A qué hora?</label>
             <select id="cuando"><option value="ahora">Ahora mismo</option><option value="otra">Otro día u hora</option></select>
             <input type="datetime-local" id="hora" aria-label="Día y hora" hidden>
           </div>
-          <label class="casilla" id="sin-horario-caja" hidden><input type="checkbox" id="sin-horario"> <span>Incluir los que no publican horario</span></label>
+          <label class="casilla solo-mapa" id="sin-horario-caja" hidden><input type="checkbox" id="sin-horario"> <span>Incluir los que no publican horario</span></label>
         </fieldset>
 
         <fieldset>
           <legend>Precio por persona</legend>
           <div class="chips precios" id="f-precios"></div>
-          <label class="casilla"><input type="checkbox" id="solo-publicados"> <span id="publicados-texto">Solo precios publicados</span></label>
+          <label class="casilla solo-mapa"><input type="checkbox" id="solo-publicados"> <span id="publicados-texto">Solo precios publicados</span></label>
           <p class="ayuda" id="precio-ayuda">Casi ningún local publica su precio. El signo ≈ marca una estimación según el tipo de local y de cocina.</p>
         </fieldset>
 
@@ -87,7 +87,7 @@
           <div class="chips" id="f-locales"></div>
         </fieldset>
 
-        <fieldset>
+        <fieldset class="solo-mapa">
           <legend>Además</legend>
           <div class="chips" id="f-extras"></div>
         </fieldset>
@@ -98,6 +98,10 @@
 
   <main class="lista" id="resultados" tabindex="-1">
     <div class="lista-cab">
+      <div class="segmentos fuentes" role="radiogroup" aria-label="Qué datos ver">
+        <label><input type="radio" name="fuente" value="google"><span>Precios y horarios <small>Google</small></span></label>
+        <label><input type="radio" name="fuente" value="mapa" checked><span>Todos los locales <small>OpenStreetMap</small></span></label>
+      </div>
       <h2 id="titulo" aria-live="polite">Busca dónde comer</h2>
       <div class="lista-ctrl" id="controles" hidden>
         <input type="search" id="nombre" placeholder="Buscar por nombre" aria-label="Buscar por nombre">
@@ -111,12 +115,23 @@
       <p class="aviso" id="aviso" hidden></p>
     </div>
     <div id="mensaje" class="mensaje"></div>
+    <form id="conectar" class="conectar" hidden>
+      <h3>Conecta Google para ver precios y horarios</h3>
+      <p>Hace falta una clave de Google Maps. La que pegues aquí se guarda solo en este navegador.
+        <a href="https://github.com/dmoyrod23-cmd/PRUEBA-1/blob/HEAD/restaurantes/README.md#precios-y-horarios-de-google" target="_blank" rel="noopener">Cómo conseguirla, paso a paso</a></p>
+      <label for="clave">Clave de Google Maps</label>
+      <input id="clave" type="text" placeholder="AIza…" autocomplete="off" spellcheck="false" aria-describedby="clave-error">
+      <p id="clave-error" class="error" role="alert" hidden></p>
+      <button class="principal">Conectar</button>
+    </form>
+    <div id="google" hidden></div>
     <ol id="tarjetas" class="tarjetas"></ol>
     <button type="button" class="secundario" id="mas" hidden></button>
     <footer>
       Datos de <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>, hechos por voluntarios: pueden faltar locales u horarios.
       Límites municipales © <a href="https://www.ign.es" target="_blank" rel="noopener">IGN</a>.
-      El punto que buscas se envía a los servidores de OpenStreetMap para encontrar locales; aquí no se guarda nada.
+      El punto que buscas se envía a los servidores de OpenStreetMap, o a Google si eliges «Precios y horarios».
+      <button type="button" class="enlace" id="olvidar" hidden>Quitar mi clave de Google</button>
     </footer>
   </main>
 
