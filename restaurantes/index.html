@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>¿Dónde comemos? · Restaurantes cerca de ti</title>
+<meta name="description" content="Encuentra restaurantes en España por cercanía, provincia o municipio, y filtra por precio, tipo de comida y si están abiertos.">
+<meta name="theme-color" content="#0f5c46">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🍽️</text></svg>">
+<link rel="preload" href="fuentes/figtree-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="lib/leaflet/leaflet.css">
+<link rel="stylesheet" href="estilos.css">
+</head>
+<body data-vista="lista">
+
+<a class="saltar" href="#resultados">Ir a los resultados</a>
+
+<div class="app">
+  <aside class="panel">
+    <header class="toldo"><h1>¿Dónde comemos?</h1></header>
+
+    <form id="busqueda" class="busqueda" autocomplete="off">
+      <div class="modos" role="radiogroup" aria-label="Dónde buscar">
+        <label><input type="radio" name="modo" value="cerca" checked><span>Cerca de…</span></label>
+        <label><input type="radio" name="modo" value="zona"><span>Provincia o municipio</span></label>
+      </div>
+
+      <div id="modo-cerca">
+        <button type="button" class="principal" id="ubicacion">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/><circle cx="12" cy="12" r="6"/></svg>
+          <span>Usar mi ubicación</span>
+        </button>
+        <div class="combo">
+          <label for="lugar">O escribe una calle, barrio o pueblo</label>
+          <input id="lugar" type="text" placeholder="Malasaña, Madrid" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="lugar-lista">
+          <ul id="lugar-lista" role="listbox" hidden></ul>
+        </div>
+        <button type="button" class="enlace" id="elegir" aria-pressed="false">Elegir un punto en el mapa</button>
+        <div class="radio">
+          <label for="radio">Hasta</label><output id="radio-valor" for="radio">1 km</output>
+          <input id="radio" type="range" min="0" max="8" step="1" value="3">
+        </div>
+      </div>
+
+      <div id="modo-zona" hidden>
+        <div class="combo">
+          <label for="zona">Provincia o municipio</label>
+          <input id="zona" type="text" placeholder="Sevilla, Getafe, Asturias…" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="zona-lista">
+          <ul id="zona-lista" role="listbox" hidden></ul>
+        </div>
+      </div>
+    </form>
+
+    <details class="filtros" id="filtros" open>
+      <summary>Filtros <span id="filtros-n" class="cuenta" hidden></span></summary>
+      <div class="filtros-cuerpo">
+        <fieldset>
+          <legend>Horario</legend>
+          <div class="segmentos" id="f-estado">
+            <label><input type="radio" name="estado" value="" checked><span>Todos</span></label>
+            <label><input type="radio" name="estado" value="abierto"><span>Abiertos</span></label>
+            <label><input type="radio" name="estado" value="cerrado"><span>Cerrados</span></label>
+          </div>
+          <div class="cuando">
+            <label for="cuando">¿A qué hora?</label>
+            <select id="cuando"><option value="ahora">Ahora mismo</option><option value="otra">Otro día u hora</option></select>
+            <input type="datetime-local" id="hora" aria-label="Día y hora" hidden>
+          </div>
+          <label class="casilla" id="sin-horario-caja" hidden><input type="checkbox" id="sin-horario"> <span>Incluir los que no publican horario</span></label>
+        </fieldset>
+
+        <fieldset>
+          <legend>Precio por persona</legend>
+          <div class="chips precios" id="f-precios"></div>
+          <label class="casilla"><input type="checkbox" id="solo-publicados"> <span id="publicados-texto">Solo precios publicados</span></label>
+          <p class="ayuda" id="precio-ayuda">Casi ningún local publica su precio. El signo ≈ marca una estimación según el tipo de local y de cocina.</p>
+        </fieldset>
+
+        <fieldset>
+          <legend>Tipo de comida</legend>
+          <div class="chips" id="f-cocinas"><p class="ayuda">Aparecerán aquí al buscar.</p></div>
+          <button type="button" class="enlace" id="mas-cocinas" hidden></button>
+        </fieldset>
+
+        <fieldset>
+          <legend>Tipo de local</legend>
+          <div class="chips" id="f-locales"></div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Además</legend>
+          <div class="chips" id="f-extras"></div>
+        </fieldset>
+        <button type="button" class="enlace" id="limpiar" hidden>Quitar todos los filtros</button>
+      </div>
+    </details>
+  </aside>
+
+  <main class="lista" id="resultados" tabindex="-1">
+    <div class="lista-cab">
+      <h2 id="titulo" aria-live="polite">Busca dónde comer</h2>
+      <div class="lista-ctrl" id="controles" hidden>
+        <input type="search" id="nombre" placeholder="Buscar por nombre" aria-label="Buscar por nombre">
+        <select id="orden" aria-label="Ordenar por">
+          <option value="distancia">Más cerca</option>
+          <option value="nombre">Nombre</option>
+          <option value="barato">Más baratos</option>
+          <option value="caro">Más caros</option>
+        </select>
+      </div>
+      <p class="aviso" id="aviso" hidden></p>
+    </div>
+    <div id="mensaje" class="mensaje"></div>
+    <ol id="tarjetas" class="tarjetas"></ol>
+    <button type="button" class="secundario" id="mas" hidden></button>
+    <footer>
+      Datos de <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>, hechos por voluntarios: pueden faltar locales u horarios.
+      Límites municipales © <a href="https://www.ign.es" target="_blank" rel="noopener">IGN</a>.
+      El punto que buscas se envía a los servidores de OpenStreetMap para encontrar locales; aquí no se guarda nada.
+    </footer>
+  </main>
+
+  <section class="mapa" aria-label="Mapa">
+    <div id="mapa"></div>
+    <button type="button" class="flotante" id="buscar-aqui" hidden>Buscar en esta zona</button>
+    <p class="flotante" id="pista" role="status" hidden>Toca el mapa para elegir el punto</p>
+  </section>
+</div>
+
+<button type="button" class="cambiar-vista" id="vista">Ver mapa</button>
+
+<script src="lib/leaflet/leaflet.js"></script>
+<script src="lib/leaflet/markercluster.js"></script>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
